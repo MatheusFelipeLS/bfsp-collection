@@ -199,7 +199,7 @@ bool EdgeInsertion::single_insertion_local_search(Solution &s) {
 
     if (best_job_index < best_index) {
         std::rotate(s.sequence.begin() + (long)best_job_index, s.sequence.begin() + (long)best_job_index + 1,
-                    s.sequence.begin() + (long)best_index);
+                    s.sequence.begin() + (long)best_index + 1);
     } else {
         std::rotate(s.sequence.begin() + (long)best_index, s.sequence.begin() + (long)best_job_index,
                     s.sequence.begin() + (long)best_job_index + 1);

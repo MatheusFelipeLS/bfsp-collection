@@ -16,8 +16,9 @@ ROWS = [  # (arquivo em results/, rótulo na tabela)
     ("rls-taillard-cutoff", "RLS-Taillard-Cutoff"),
     ("rls-grabowski-blocks", "RLS-Grabowski"),
     ("rls-grabowski", "RLS-Taillard-Grabowski"),
-    ("hyprr-insertion-ding", "Insertion-Ding"),  # % de movimentos de inserção podados pelo LB
-    ("hyprr-insertion-ding-plus", "Insertion-Taillard-Grabowski-Ding"),  # LB + block-skip
+    # Ding ignorado por enquanto; descomente para voltar a incluí-lo.
+    # ("hyprr-insertion-ding", "Insertion-Ding"),  # % de movimentos de inserção podados pelo LB
+    # ("hyprr-insertion-ding-plus", "Insertion-Taillard-Grabowski-Ding"),  # LB + block-skip
 ]
 EXCLUDED = {(200, 5), (500, 5), (500, 10)}  # classes (n, m) ignoradas
 INSTANCE_RE = re.compile(r"^J(\d+)M(\d+)N\d+$")

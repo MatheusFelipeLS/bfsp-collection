@@ -51,6 +51,8 @@ SPEEDUP_ORDER = [
     "alpha-sigma",
     "preallocated-buffers",
 ]
+# results/<speedup>.csv que não entram no xlsx (Ding ignorado por enquanto).
+IGNORED = {"hyprr-insertion-ding", "hyprr-insertion-ding-plus"}
 
 BASE_HEADER = ["Instância", "Tempo ingênuo (ms)", "Tempo acelerado (ms)", "Fator"]
 PRUNED_HEADER = "Máquinas podadas (%)"
@@ -97,6 +99,8 @@ def discover_results(results_dir):
         if not name.endswith(".csv"):
             continue
         speedup = os.path.splitext(name)[0]
+        if speedup in IGNORED:
+            continue
         found[speedup] = parse_results_file(os.path.join(results_dir, name))
     if not found:
         sys.exit(f"nenhum results/*.csv encontrado em {results_dir} (rode run_all.py antes)")

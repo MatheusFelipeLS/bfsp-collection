@@ -22,6 +22,7 @@
 #include "local-search/HyprrLS.h"
 #include "local-search/RLS.h"
 #include "local-search/Swap.h"
+#include "speedups/DingBNEH.h"
 #include "speedups/Naive.h"
 
 namespace {
@@ -509,6 +510,108 @@ std::vector<bench::Result> insertion(Instance &instance, const Parameters &param
 
 } // namespace hyprr_bench
 
+// ---------------------------------------------------------------------------
+// Ding et al. (2016) as the paper uses it: B-NEH, the construction phase of
+// B-IG (speedups/DingBNEH.*). Base solution: m-NEH (non-decreasing total
+// processing time, == NEH(stpt_sort)), the start of B-IG. Unit of work: for
+// every position r, remove the job and find its best reinsertion (!= r) - n
+// construction phases from the same base, nothing applied, so every row does
+// exactly the same task. Rows:
+//   ding-bneh-naive        B-NEH, exact evaluation by full recompute, vs the
+//                          naive best insertion (the paper's setting)
+//   ding-bneh-heads        B-NEH reusing the heads of the reduced sequence for
+//                          each evaluated candidate, vs Taillard (the fair
+//                          baseline: what B-NEH must beat to be worth it)
+//   ding-lastref-taillard  one cheap reference (job at the end), Ding bounds
+//                          from it, Taillard + cut-off for the rest, vs Taillard
+// correct: same best makespan as naive for every r (B-NEH rows: same position
+// too). discarded_positions_pct = % positions pruned; the note gives
+// elim_per_ins (pruned positions per insertion, cf. Table 1 of the paper) and
+// pruned_improving (audit: pruned positions strictly better than the result).
+// ---------------------------------------------------------------------------
+namespace ding_bench {
+
+using Mode = DingBNEH::Mode;
+using Bests = std::vector<DingBNEH::Best>;
+
+Bests sweep(DingBNEH &d, const std::vector<size_t> &seq, Mode mode) {
+    Bests out;
+    out.reserve(seq.size());
+    for (size_t r = 0; r < seq.size(); r++) {
+        out.push_back(d.reinsert(seq, r, mode));
+    }
+    return out;
+}
+
+std::vector<bench::Result> bneh(Instance &instance, const Parameters &params, const Input & /*input*/) {
+    NEH neh(instance);
+    const Solution base = neh.solve(core::stpt_sort(instance));
+    const std::vector<size_t> &seq = base.sequence;
+    const size_t n = seq.size();
+
+    Bests naive_res;
+    Bests taillard_res;
+    DingBNEH dn(instance);
+    const double naive_ms = time_ms([&] { naive_res = sweep(dn, seq, Mode::Naive); }, params.iters());
+    DingBNEH dt(instance);
+    const double taillard_ms = time_ms([&] { taillard_res = sweep(dt, seq, Mode::Taillard); }, params.iters());
+
+    bool taillard_ok = true;
+    for (size_t r = 0; r < n; r++) {
+        taillard_ok = taillard_ok && taillard_res[r].pos == naive_res[r].pos && taillard_res[r].cost == naive_res[r].cost;
+    }
+
+    struct Row {
+        const char *name;
+        Mode mode;
+        bool vs_taillard;
+        bool same_pos;
+    };
+    const std::vector<Row> rows = {
+        {"ding-bneh-naive", Mode::BNehNaive, false, true},
+        {"ding-bneh-heads", Mode::BNehHeads, true, true},
+        {"ding-lastref-taillard", Mode::LastRef, true, false},
+    };
+
+    std::vector<bench::Result> out;
+    for (const Row &row : rows) {
+        bench::Result r = blank(row.name, instance, params);
+        Bests res;
+        DingBNEH d(instance);
+        r.accel_ms = time_ms([&] { res = sweep(d, seq, row.mode); }, params.iters());
+        r.naive_ms = row.vs_taillard ? taillard_ms : naive_ms;
+        r.factor = r.accel_ms > 0 ? r.naive_ms / r.accel_ms : 0.0;
+
+        size_t diff_pos = 0;
+        bool ok = taillard_ok;
+        for (size_t i = 0; i < n; i++) {
+            ok = ok && res[i].cost == naive_res[i].cost;
+            diff_pos += res[i].pos != naive_res[i].pos;
+        }
+        if (row.same_pos) {
+            ok = ok && diff_pos == 0;
+        }
+
+        DingBNEH audit(instance);
+        audit.work().audit = true;
+        (void)sweep(audit, seq, row.mode);
+        const DingBNEH::Work &w = audit.work();
+        ok = ok && w.pruned_improving == 0;
+        r.correct = ok;
+        r.discarded_positions_pct = pct(w.pruned, w.candidates);
+
+        std::ostringstream note;
+        note << "base=" << base.cost << " elim_per_ins=" << (double)w.pruned / (double)n
+             << " pruned_improving=" << w.pruned_improving << " diff_pos=" << diff_pos
+             << " naive_ms=" << naive_ms << " taillard_ms=" << taillard_ms;
+        r.note = note.str();
+        out.push_back(r);
+    }
+    return out;
+}
+
+} // namespace ding_bench
+
 using BenchFn = std::function<std::vector<bench::Result>(Instance &, const Parameters &, const Input &)>;
 
 struct Entry {
@@ -536,6 +639,7 @@ const std::vector<Entry> &registry() {
         {"rls", {"rls-taillard", "rls-taillard-cutoff", "rls-grabowski", "rls-grabowski-blocks"}, bench_rls},
         {"partial-recalc", {"partial-recalc"}, single(bench_partial_recalc)},
         {"hyprr-insertion", {"hyprr-insertion-ding", "hyprr-insertion-ding-plus"}, hyprr_bench::insertion},
+        {"ding-bneh", {"ding-bneh-naive", "ding-bneh-heads", "ding-lastref-taillard"}, ding_bench::bneh},
         // swap LB (HyPRR's own, not Ding's), replaced by the insertion group above:
         // {"hyprr-swap", {"hyprr-swap-lb", "hyprr-swap-lb-only"}, hyprr_bench::swap},
         // HyPRR rows that only reapply speed ups already in the catalogue:

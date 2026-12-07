@@ -104,6 +104,31 @@ ainda pode descartar empates que o desempate por `T` aceitaria, então a trajet�
 sequência dada): em 150 varreduras (5 vizinhanças × 30 sequências aleatórias, J20–J100) e 25 VNDs
 completos (até J200M10) a sequência final, o makespan e o retorno saíram **idênticos**.
 
+### As linhas `ding-*` (B-NEH de Ding et al., 2016)
+
+`DingBNEH` (`src/speedups/DingBNEH.cpp`) implementa o speed up **como o artigo o usa** (`Ding.md`,
+Sec. 3.3, Algoritmo B-NEH), diferente de `hyprr-insertion-ding`, que é o `relocate` do HyPRR com a
+mesma cota. Unidade de trabalho: a fase de construção do B-IG. Partindo da solução m-NEH
+(`NEH(stpt_sort)`, o início do B-IG), para cada posição `r` remove o job e procura a melhor
+reinserção (`≠ r`). São `n` construções a partir da mesma base, sem aplicar nada, então todas as
+linhas fazem exatamente a mesma tarefa. No B-NEH, **cada candidato avaliado** πᵏ tem o caminho
+crítico analisado e dá uma cota `Cmax(πᵏ) + Δ` para as posições seguintes. `LB(πⁱ)` é o máximo
+das cotas recebidas, `UB` é o melhor makespan até ali, e πⁱ é pulado se `LB ≥ UB`.
+
+A cota (Teoremas 2–4) reaproveita a decomposição em blocos do port do HyPRR, com três mudanças:
+"sem cota" vira sentinela em vez de `-1` (no B-NEH, `Cmax(πᵏ) − 1` podaria movimentos sem
+justificativa); movimentos para o **mesmo** bloco (`q = k`) não recebem cota (os teoremas não
+cobrem esse caso); e o Teorema 4 usa somas de prefixo por job (`O(1)`).
+
+| linha | acelerado | baseline | `correct` verifica |
+|-------|-----------|----------|--------------------|
+| `ding-bneh-naive` | B-NEH, candidato avaliado recalculado do zero | inserção ingênua (recálculo total por posição) | mesma posição e makespan para todo `r`, `pruned_improving = 0` |
+| `ding-bneh-heads` | B-NEH, linhas `< i` reaproveitadas das cabeças da sequência reduzida | Taillard (`NEH::mtaillard_best_insertion`) | idem |
+| `ding-lastref-taillard` | uma referência barata (job no fim, `O(m)`), cotas só dela, Taillard + corte no resto | Taillard | mesmo makespan (a posição pode mudar em empates) |
+
+O `note` traz `elim_per_ins` (posições podadas por inserção, compare com a Tabela 1 do artigo),
+`pruned_improving`, `diff_pos`, `naive_ms` e `taillard_ms`.
+
 ### Uso
 
 ```sh
@@ -129,7 +154,7 @@ Nomes aceitos por `-p`: `taillard-insertion`, `rls` (ou `rls-taillard`, `rls-tai
 `rls-grabowski`, `rls-grabowski-blocks`), `partial-recalc`, `hyprr-insertion` (ou
 `hyprr-insertion-taillard`, `hyprr-insertion-lb`), `hyprr-block-insertion`
 (`hyprr-block-insertion-taillard`), `hyprr-swap` (ou `hyprr-swap-taillard`, `hyprr-swap-block-skip`,
-`hyprr-swap-lb`). Opções do binário: `-p/--speedup`, `-n/--iters <k>`,
+`hyprr-swap-lb`), `ding-bneh` (ou `ding-bneh-naive`, `ding-bneh-heads`, `ding-lastref-taillard`). Opções do binário: `-p/--speedup`, `-n/--iters <k>`,
 `-s/--seed <s>` (padrão 42), `-v`. Opções do `run_all.py`: `--all` (todas as instâncias, não só
 `*N1`), `--iters`, `--seed`, `--no-build`, `--results-dir`, `-j`, `-p <nome>` (repetível; só esses
 speed ups rodam e só os `results/<linha>.csv` deles são reescritos — ex.:
