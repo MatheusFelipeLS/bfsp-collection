@@ -95,14 +95,16 @@ size_t core::calculate_alpha(Instance &instance, std::vector<std::vector<size_t>
     return alpha;
 }
 
-size_t core::calculate_sigma(Instance &instance, std::vector<std::vector<size_t>> &d,
-                             std::vector<size_t> &new_departure_time, size_t job, size_t k) {
+long long core::calculate_sigma(Instance &instance, std::vector<std::vector<size_t>> &d,
+                                std::vector<size_t> &new_departure_time, size_t job, size_t k) {
     const size_t m = instance.num_machines();
     const size_t n = instance.num_jobs();
 
-    size_t alpha = calculate_alpha(instance, d, new_departure_time, job, k);
+    const size_t alpha = calculate_alpha(instance, d, new_departure_time, job, k);
 
-    size_t sigma = (n - k - 2 ) * alpha - new_departure_time[m-1];
+    // signed on purpose: sigma is negative whenever (n - k - 2) * alpha < departure time on the last machine
+    // (e.g. alpha == 0, a perfect fit). In size_t it would wrap around and rank the best candidate as the worst.
+    const long long sigma = (long long)(n - k - 2) * (long long)alpha - (long long)new_departure_time[m - 1];
 
     return sigma;
 }

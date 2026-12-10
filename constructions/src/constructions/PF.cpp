@@ -3,6 +3,8 @@
 
 #include <algorithm>
 #include <cassert>
+#include <limits>
+#include <utility>
 #include <vector>
 
 PF::PF(Instance &instance) : m_instance(instance) {}
@@ -49,37 +51,40 @@ void PF::pf_insertion_phase(Solution &s, size_t first_job) {
     // sigma(j,k) represents the sum of idle and blocking times from adding job j to position k+1
     // after computing sigma for all jobs in the unscheduled vector
     // add the job with the lowest sigma to the main sequence
+    // s_current holds the partial sequence and its departure times, which grow by one row per iteration.
+    // Each candidate only needs its own row (departure times at position k + 1), computed in O(m) from the last
+    // row of the partial sequence, so the construction is O(n^2 m). Recomputing the whole partial sequence for
+    // every candidate would make it O(n^3 m).
     Solution s_current;
     s_current.sequence = new_seq;
-    Solution s_candidate;
+    core::recalculate_solution(m_instance, s_current);
+
+    std::vector<size_t> best_d;
     for (size_t k = 1; k < n - 1; ++k) {
 
-        core::recalculate_solution(m_instance, s_current);
         size_t best_sigma = std::numeric_limits<size_t>::max();
         size_t best_job = unscheduled.front();
 
         for (const size_t candidate : unscheduled) {
-            std::vector<size_t> candidate_sequence = new_seq;
-            candidate_sequence.push_back(candidate);
-            s_candidate.sequence = candidate_sequence;
-
-            core::recalculate_solution(m_instance, s_candidate);
-            std::vector<size_t> &d_new = s_candidate.departure_times.back();
+            std::vector<size_t> d_new =
+                core::calculate_new_departure_time(m_instance, s_current.departure_times, candidate);
 
             // computing sigma(j,k) criterium
             const size_t sigma = core::calculate_alpha(m_instance, s_current.departure_times, d_new, candidate, k);
             if (sigma < best_sigma) {
                 best_sigma = sigma;
                 best_job = candidate;
+                best_d = std::move(d_new);
             }
         }
 
-        new_seq.push_back(best_job);
+        s_current.sequence.push_back(best_job);
+        s_current.departure_times.push_back(std::move(best_d));
         scheduled[best_job] = true;
         unscheduled.erase(std::remove(unscheduled.begin(), unscheduled.end(), best_job), unscheduled.end());
     }
-    new_seq.push_back(unscheduled.front());
+    s_current.sequence.push_back(unscheduled.front());
 
-    s.sequence = new_seq;
+    s.sequence = std::move(s_current.sequence);
     core::recalculate_solution(m_instance, s);
 }
