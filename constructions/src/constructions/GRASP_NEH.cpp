@@ -12,24 +12,14 @@ GRASP_NEH::GRASP_NEH(Instance &instance, size_t x, double beta) : m_instance(ins
 Solution GRASP_NEH::solve() {
     Solution pi_h = GRASP();
 
-    // const std::vector<size_t> phi = {pi_h.sequence.end() - (long)m_x, pi_h.sequence.end()};
-    const size_t start = pi_h.sequence.size() - std::min(m_x, pi_h.sequence.size());
+    // Remove the last m_x jobs and reinsert them with NEH. At least the first job must stay in the sequence (NEH
+    // needs a non-empty partial sequence), so when m_x >= n only the first job is kept, as in NEH::solve.
+    const size_t removed = std::min(m_x, pi_h.sequence.size() - 1);
+    const auto split = pi_h.sequence.end() - static_cast<long>(removed);
 
-    const std::vector<size_t> phi(
-        pi_h.sequence.begin() + start,
-        pi_h.sequence.end()
-    );
+    const std::vector<size_t> phi(split, pi_h.sequence.end());
 
-    // pi_h.sequence.erase(pi_h.sequence.end() - (long)m_x, pi_h.sequence.end());
-    auto it = pi_h.sequence.end();
-
-    if (m_x < pi_h.sequence.size()) {
-        it -= m_x;
-    } else {
-        it = pi_h.sequence.begin();
-    }
-
-    pi_h.sequence.erase(it, pi_h.sequence.end());
+    pi_h.sequence.erase(split, pi_h.sequence.end());
 
     NEH helper(m_instance);
 
