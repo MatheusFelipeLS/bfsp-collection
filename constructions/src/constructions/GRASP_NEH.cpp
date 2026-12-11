@@ -12,7 +12,7 @@ GRASP_NEH::GRASP_NEH(Instance &instance, size_t x, double beta) : m_instance(ins
 Solution GRASP_NEH::solve() {
     Solution pi_h = GRASP();
 
-    const std::vector<size_t> phi = {pi_h.sequence.begin() + (long)m_x, pi_h.sequence.end()};
+    const std::vector<size_t> phi = {pi_h.sequence.end() - (long)m_x, pi_h.sequence.end()};
 
     pi_h.sequence.erase(pi_h.sequence.begin() + (long)m_x, pi_h.sequence.end());
 
