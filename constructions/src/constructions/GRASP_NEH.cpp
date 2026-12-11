@@ -14,7 +14,7 @@ Solution GRASP_NEH::solve() {
 
     const std::vector<size_t> phi = {pi_h.sequence.end() - (long)m_x, pi_h.sequence.end()};
 
-    pi_h.sequence.erase(pi_h.sequence.begin() + (long)m_x, pi_h.sequence.end());
+    pi_h.sequence.erase(pi_h.sequence.end() - (long)m_x, pi_h.sequence.end());
 
     NEH helper(m_instance);
 
